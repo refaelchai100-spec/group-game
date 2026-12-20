@@ -91,6 +91,13 @@ textarea {
 .error { color: var(--bad); font-weight: 500; }
 .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.share { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--bg); border: 1.5px dashed var(--accent); }
+.share input, .share textarea, .field input {
+  width: 100%; min-width: 0; font: inherit; font-size: 15px; color: var(--ink);
+  background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px;
+}
+.share textarea { min-height: 0; resize: none; line-height: 1.6; }
+.field input { font-size: 17px; }
 .example-tag { font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--accent); }
 
 /* ---------- play ---------- */
@@ -180,7 +187,38 @@ textarea {
       <label class="check" for="shuffle"><input type="checkbox" id="shuffle"> ערבבו את מקום העיגולים בכל שאלה (יותר קשה)</label>
       <div class="row">
         <button id="start" class="btn primary" type="button">מתחילים</button>
+        <button id="makeChallenge" class="btn" type="button">תחרות עם חברים</button>
         <span id="countNote" class="muted"></span>
+      </div>
+      <div id="sharePanel" class="share" hidden>
+        <p><b>הקישור לתחרות מוכן.</b> שלחו אותו לחברים. כל מי שייכנס יקבל את אותם שמות באותו סדר, וככה אפשר להשוות תוצאות.</p>
+        <input id="shareLink" type="text" readonly dir="ltr" aria-label="קישור לתחרות">
+        <div class="row">
+          <button id="copyLink" class="btn primary" type="button">העתקת הקישור</button>
+          <button id="playChallenge" class="btn" type="button">גם אני משחק</button>
+          <span id="copyLinkMsg" class="muted" aria-live="polite"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHALLENGE INTRO (opened from a friend's link) -->
+  <section id="challenge" class="app" hidden>
+    <div class="intro">
+      <p class="example-tag">הזמינו אותך לתחרות</p>
+      <h1>מי באיזו קבוצה?</h1>
+      <p class="muted" id="chDesc"></p>
+    </div>
+    <div class="card">
+      <div id="chGroups" class="preview"></div>
+      <p class="hint">כולם מקבלים את אותם שמות באותו סדר. מנצח מי שעונה הכי הרבה תשובות נכונות. אם יש תיקו, מנצח מי שסיים מהר יותר.</p>
+      <label class="field" for="playerName">השם שלך
+        <input id="playerName" type="text" maxlength="30" autocomplete="nickname" placeholder="למשל: דני">
+      </label>
+      <p id="chErr" class="error" hidden></p>
+      <div class="row">
+        <button id="startChallenge" class="btn primary" type="button">מתחילים</button>
+        <button id="ownGame" class="btn" type="button">ליצור משחק משלי</button>
       </div>
     </div>
   </section>
@@ -192,6 +230,7 @@ textarea {
         <span>נכונות<b id="sScore">0</b></span>
         <span>רצף<b id="sStreak">0</b></span>
         <span class="muted"><b id="sPos">1</b>/<span id="sTotal">0</span></span>
+        <span id="sTimeWrap" hidden>זמן<b id="sTime">0.0</b></span>
       </div>
       <button id="quit" class="btn" type="button">סיום</button>
       <div class="bar"><div id="barFill"></div></div>
@@ -214,6 +253,15 @@ textarea {
         <div class="summary">
           <span><b id="rScore"></b> נכונות מתוך <b id="rTotal"></b></span>
           <span>הרצף הכי ארוך: <b id="rBest"></b></span>
+          <span id="rTimeWrap" hidden>זמן: <b id="rTime"></b> שניות</span>
+        </div>
+      </div>
+      <div id="resultShare" class="share" hidden>
+        <p><b>שלחו את התוצאה לקבוצה</b> כדי שכולם יראו מי מוביל:</p>
+        <textarea id="resultText" readonly rows="3" aria-label="התוצאה שלך לשליחה"></textarea>
+        <div class="row">
+          <button id="copyResult" class="btn primary" type="button">העתקת התוצאה</button>
+          <span id="copyResultMsg" class="muted" aria-live="polite"></span>
         </div>
       </div>
       <div id="mistakesBox" class="app" style="gap:10px">
@@ -317,16 +365,54 @@ function parse(text, override) {
   return { people, groups, skipped, nCols, nameCol, groupCol, headers, firstRow: rows[0] || [] };
 }
 const label = (g) => (/^\d+$/.test(g) ? `קבוצה ${g}` : g);
-const shuffle = (arr) => {
+const shuffle = (arr, rnd = Math.random) => {
   const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 };
+// Same seed → same order for every player in a challenge.
+function seeded(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- challenge links: the whole list lives inside the link ---------- */
+function encodeChallenge(people, groups, seed) {
+  const json = JSON.stringify({ g: groups, p: people.map((p) => [p.name, groups.indexOf(p.group)]), s: seed });
+  let bin = '';
+  new TextEncoder().encode(json).forEach((b) => (bin += String.fromCharCode(b)));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeChallenge(code) {
+  const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+  const obj = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+  const groups = obj.g.map(String);
+  const people = obj.p.map(([name, gi]) => ({ name: String(name), group: groups[gi] })).filter((p) => p.name && p.group);
+  if (people.length === 0 || groups.length < 2) throw new Error('empty');
+  return { people, groups, seed: obj.s >>> 0 };
+}
+const pageUrl = () => location.origin + location.pathname;
+
+async function copyText(text, fallbackEl, msgEl) {
+  try {
+    await navigator.clipboard.writeText(text);
+    msgEl.textContent = 'הועתק! עכשיו מדביקים בוואטסאפ.';
+  } catch {
+    fallbackEl.focus(); fallbackEl.select();
+    msgEl.textContent = 'סימנתי את הטקסט. העתיקו אותו בעצמכם (לחיצה ארוכה ואז "העתק").';
+  }
+}
 
 /* ---------- state ---------- */
 let data = { people: [], groups: [], skipped: 0 };
 let hueOf = {};
 let game = null;
+let challenge = null; // { people, groups, seed, code } when playing from a friend's link
 
 const listEl = $('#list');
 const saved = store.get('mgq-list');
@@ -360,20 +446,66 @@ $('#shuffle').addEventListener('change', (e) => store.set('mgq-shuffle', e.targe
 refreshPreview();
 
 function show(id) {
-  for (const s of ['setup', 'play', 'results']) $('#' + s).hidden = s !== id;
+  for (const s of ['setup', 'challenge', 'play', 'results']) $('#' + s).hidden = s !== id;
   window.scrollTo({ top: 0 });
+}
+
+function groupChips(groups, people) {
+  return groups.map((g) => {
+    const c = document.createElement('span');
+    c.className = 'chip'; c.style.setProperty('--hue', hueOf[g]);
+    c.innerHTML = '<i></i>';
+    c.append(`${label(g)} · ${people.filter((p) => p.group === g).length}`);
+    return c;
+  });
+}
+
+function loadFromHash() {
+  const m = location.hash.match(/^#c=([\w-]+)$/);
+  if (!m) { challenge = null; return false; }
+  try {
+    challenge = { ...decodeChallenge(m[1]), code: m[1] };
+  } catch {
+    challenge = null;
+    show('setup');
+    $('#err').textContent = 'הקישור לתחרות לא שלם. בקשו מהחבר לשלוח אותו שוב, ובדקו שהעתקתם את כולו.';
+    $('#err').hidden = false;
+    return true;
+  }
+  data = { people: challenge.people, groups: challenge.groups, skipped: 0 };
+  hueOf = {};
+  data.groups.forEach((g, i) => (hueOf[g] = HUES[i % HUES.length]));
+  $('#chDesc').textContent = `${data.people.length} שמות, ${data.groups.length} קבוצות. לוחצים על הקבוצה של כל שם, הכי נכון והכי מהר שאפשר.`;
+  $('#chGroups').replaceChildren(...groupChips(data.groups, data.people));
+  $('#playerName').value = store.get('mgq-player') || '';
+  $('#chErr').hidden = true;
+  show('challenge');
+  return true;
 }
 
 /* ---------- game ---------- */
 function startRound(people) {
-  game = { queue: shuffle(people), idx: 0, score: 0, streak: 0, best: 0, mistakes: [], locked: false, order: data.groups.slice() };
+  const isCh = !!challenge;
+  game = {
+    queue: isCh ? shuffle(people, seeded(challenge.seed)) : shuffle(people),
+    idx: 0, score: 0, streak: 0, best: 0, mistakes: [], locked: false,
+    order: data.groups.slice(), challenge: isCh, t0: performance.now(), elapsed: 0,
+  };
   $('#sTotal').textContent = game.queue.length;
+  $('#sTimeWrap').hidden = !isCh;
+  clearInterval(startRound.timer);
+  if (isCh) {
+    $('#sTime').textContent = '0.0';
+    startRound.timer = setInterval(() => ($('#sTime').textContent = ((performance.now() - game.t0) / 1000).toFixed(1)), 100);
+  }
   show('play');
   ask();
 }
 
 function renderBoard() {
-  if ($('#shuffle').checked || !game.boardBuilt) game.order = $('#shuffle').checked ? shuffle(data.groups) : data.groups.slice();
+  // In a challenge the circles stay in the same place for everyone, so the race is fair.
+  const mix = $('#shuffle').checked && !game.challenge;
+  if (mix || !game.boardBuilt) game.order = mix ? shuffle(data.groups) : data.groups.slice();
   game.boardBuilt = true;
   const board = $('#board');
   board.classList.remove('locked');
@@ -424,27 +556,46 @@ function answer(group, btn) {
     fb.textContent = `לא. ${p.name} ב${label(p.group).startsWith('קבוצה') ? '' : 'קבוצה '}${label(p.group)}`;
     fb.className = 'feedback bad';
     $('#sStreak').textContent = 0;
-    $('#next').hidden = false;
-    $('#next').focus();
+    if (game.challenge) {
+      setTimeout(advance, 1300); // the clock keeps running, so a mistake also costs time
+    } else {
+      $('#next').hidden = false;
+      $('#next').focus();
+    }
   }
 }
 
 function advance() {
+  if (game.aborted) return;
   game.idx++;
   if (game.idx >= game.queue.length) return finish();
   ask();
 }
 
 function finish() {
+  clearInterval(startRound.timer);
+  game.elapsed = (performance.now() - game.t0) / 1000;
   $('#barFill').style.width = '100%';
   const total = game.queue.length;
+  const isCh = game.challenge;
+  $('#rTimeWrap').hidden = !isCh;
+  $('#resultShare').hidden = !isCh;
+  $('#edit').hidden = isCh;
+  $('#again').textContent = isCh ? 'לשחק שוב' : 'סיבוב חדש עם כולם';
+  $('#copyResultMsg').textContent = '';
+  if (isCh) {
+    const secs = game.elapsed.toFixed(1);
+    const who = store.get('mgq-player') || 'אני';
+    $('#rTime').textContent = secs;
+    $('#resultText').value = `🏆 ${who}: ${game.score} מתוך ${total} נכונות, ${secs} שניות\nמי באיזו קבוצה? נסו לנצח אותי:\n${pageUrl()}#c=${challenge.code}`;
+  }
   $('#rPct').textContent = Math.round((game.score / total) * 100) + '%';
   $('#rScore').textContent = game.score;
   $('#rTotal').textContent = total;
   $('#rBest').textContent = game.best;
   const uniq = [...new Map(game.mistakes.map((m) => [m.name + '\u0000' + m.group, m])).values()];
   $('#mistakesBox').hidden = uniq.length === 0;
-  $('#retryMistakes').hidden = uniq.length === 0;
+  $('#retryMistakes').hidden = uniq.length === 0 || isCh;
   $('#mistakes').replaceChildren(...uniq.map((m) => {
     const li = document.createElement('li');
     const a = document.createElement('span'); a.textContent = m.name;
@@ -458,18 +609,51 @@ function finish() {
 }
 
 /* ---------- controls ---------- */
-$('#start').addEventListener('click', () => {
+function listIsValid() {
   refreshPreview();
   const err = $('#err');
-  if (data.people.length === 0) { err.textContent = 'לא מצאתי שמות. כתבו בכל שורה שם, פסיק, ואז קבוצה.'; err.hidden = false; return; }
-  if (data.groups.length < 2) { err.textContent = 'צריך לפחות 2 קבוצות שונות כדי שיהיה על מה ללחוץ.'; err.hidden = false; return; }
-  startRound(data.people);
+  if (data.people.length === 0) { err.textContent = 'לא מצאתי שמות. כתבו בכל שורה שם, פסיק, ואז קבוצה.'; err.hidden = false; return false; }
+  if (data.groups.length < 2) { err.textContent = 'צריך לפחות 2 קבוצות שונות כדי שיהיה על מה ללחוץ.'; err.hidden = false; return false; }
+  return true;
+}
+$('#start').addEventListener('click', () => { if (listIsValid()) startRound(data.people); });
+$('#makeChallenge').addEventListener('click', () => {
+  if (!listIsValid()) return;
+  const seed = Math.floor(Math.random() * 4294967296);
+  $('#shareLink').value = `${pageUrl()}#c=${encodeChallenge(data.people, data.groups, seed)}`;
+  $('#copyLinkMsg').textContent = '';
+  $('#sharePanel').hidden = false;
+  $('#sharePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 });
+listEl.addEventListener('input', () => ($('#sharePanel').hidden = true));
+$('#copyLink').addEventListener('click', () => copyText($('#shareLink').value, $('#shareLink'), $('#copyLinkMsg')));
+$('#playChallenge').addEventListener('click', () => (location.hash = $('#shareLink').value.split('#')[1]));
+$('#copyResult').addEventListener('click', () => copyText($('#resultText').value, $('#resultText'), $('#copyResultMsg')));
+
+$('#startChallenge').addEventListener('click', () => {
+  const name = $('#playerName').value.trim();
+  if (!name) { $('#chErr').textContent = 'כתבו את השם שלכם, כדי שיופיע בתוצאה.'; $('#chErr').hidden = false; $('#playerName').focus(); return; }
+  store.set('mgq-player', name);
+  startRound(challenge.people);
+});
+$('#playerName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#startChallenge').click(); });
+$('#ownGame').addEventListener('click', () => {
+  history.replaceState(null, '', pageUrl());
+  challenge = null;
+  refreshPreview();
+  show('setup');
+});
+
 $('#next').addEventListener('click', advance);
-$('#quit').addEventListener('click', () => (game.idx > 0 || game.locked ? (game.queue = game.queue.slice(0, game.idx + (game.locked ? 1 : 0)), finish()) : show('setup')));
-$('#again').addEventListener('click', () => startRound(data.people));
+$('#quit').addEventListener('click', () => {
+  if (game.challenge) { clearInterval(startRound.timer); game.locked = true; game.aborted = true; return show('challenge'); } // leaving a race mid-way gives no score
+  if (game.idx > 0 || game.locked) { game.aborted = true; game.queue = game.queue.slice(0, game.idx + (game.locked ? 1 : 0)); finish(); } else show('setup');
+});
+$('#again').addEventListener('click', () => (game.challenge ? show('challenge') : startRound(data.people)));
 $('#retryMistakes').addEventListener('click', () => startRound(game.lastMistakes));
 $('#edit').addEventListener('click', () => show('setup'));
+window.addEventListener('hashchange', loadFromHash);
+loadFromHash();
 
 document.addEventListener('keydown', (e) => {
   if ($('#play').hidden || e.target.tagName === 'TEXTAREA') return;
