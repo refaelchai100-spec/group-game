@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>[hidden]{display:none!important} body{margin:0} img{max-width:100%}</style>
+<title>מי באיזו קבוצה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Secular+One&family=Rubik:wght@400;500;700&display=swap">
+<style>
+/* Layout: one centered column; setup card → play board (name card above a field of colored circles) → results */
+:root {
+  --bg: #eaf2f5;
+  --surface: #ffffff;
+  --ink: #13232e;
+  --muted: #566b78;
+  --line: #d3e0e7;
+  --accent: #0d6f78;
+  --accent-ink: #ffffff;
+  --good: #17864a;
+  --bad: #c93a3a;
+  --bubble-l: 42%;
+  --bubble-s: 68%;
+  --shadow: 0 10px 30px -12px rgba(19, 35, 46, .28);
+  --font-display: "Secular One", "Rubik", "Arial Hebrew", system-ui, sans-serif;
+  --font-body: "Rubik", "Arial Hebrew", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1a21; --surface: #16262f; --ink: #e6f0f4; --muted: #92a8b4; --line: #25404e;
+    --accent: #48c1ca; --accent-ink: #062126; --good: #3ccf7f; --bad: #ff7676;
+    --bubble-l: 44%; --bubble-s: 58%; --shadow: 0 10px 30px -12px rgba(0, 0, 0, .7);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1a21; --surface: #16262f; --ink: #e6f0f4; --muted: #92a8b4; --line: #25404e;
+  --accent: #48c1ca; --accent-ink: #062126; --good: #3ccf7f; --bad: #ff7676;
+  --bubble-l: 44%; --bubble-s: 58%; --shadow: 0 10px 30px -12px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.55;
+  direction: rtl;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+.app { max-width: 760px; margin: 0 auto; display: grid; gap: 20px; }
+
+h1, h2 { font-family: var(--font-display); font-weight: 400; margin: 0; text-wrap: balance; line-height: 1.15; }
+h1 { font-size: clamp(1.9rem, 6vw, 2.6rem); }
+h2 { font-size: 1.4rem; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+
+.btn {
+  font: inherit; font-weight: 500; cursor: pointer;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+  padding: 10px 18px; border-radius: 999px; transition: transform .1s, border-color .15s;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:focus-visible, .bubble:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 3px;
+}
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* ---------- setup ---------- */
+.intro { display: grid; gap: 8px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 14px; box-shadow: var(--shadow); }
+label.field { display: grid; gap: 6px; font-weight: 500; }
+textarea {
+  width: 100%; min-height: 220px; resize: vertical;
+  font: inherit; font-size: 15px; line-height: 1.7; color: var(--ink);
+  background: var(--bg); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px;
+}
+.hint { font-size: 14px; color: var(--muted); }
+.hint code { font-family: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+.preview { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500;
+  padding: 4px 12px 4px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line);
+}
+.chip i { width: 12px; height: 12px; border-radius: 50%; background: hsl(var(--hue) var(--bubble-s) var(--bubble-l)); }
+.error { color: var(--bad); font-weight: 500; }
+.check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.example-tag { font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--accent); }
+
+/* ---------- play ---------- */
+.hud { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: center; }
+.stats { display: flex; gap: 18px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.stats span b { font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; margin-inline-start: 4px; }
+.bar { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+
+.prompt { text-align: center; display: grid; gap: 4px; padding-block: 8px; }
+.prompt .ask { color: var(--muted); font-size: 15px; }
+.name {
+  font-family: var(--font-display); font-size: clamp(2.4rem, 10vw, 4.4rem); line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.name.pop { animation: pop .28s ease-out; }
+@keyframes pop { from { transform: scale(.85); opacity: .2; } to { transform: none; opacity: 1; } }
+
+.feedback { min-height: 1.6em; text-align: center; font-weight: 500; font-size: 17px; }
+.feedback.good { color: var(--good); }
+.feedback.bad { color: var(--bad); }
+
+.board {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(12px, 3vw, 22px);
+  padding-block: 6px;
+}
+.bubble {
+  --size: clamp(92px, 26vw, 136px);
+  width: var(--size); height: var(--size); max-width: 100%;
+  border-radius: 50%; border: 0; cursor: pointer; position: relative;
+  background: hsl(var(--hue) var(--bubble-s) var(--bubble-l));
+  color: #fff; font-family: var(--font-display); font-size: clamp(1rem, 4.2vw, 1.3rem);
+  line-height: 1.15; padding: 10px; overflow-wrap: anywhere;
+  box-shadow: inset 0 -6px 0 rgba(0,0,0,.18), var(--shadow);
+  transition: transform .12s ease, opacity .2s, filter .2s;
+  touch-action: manipulation;
+}
+.bubble:hover { transform: translateY(-3px) scale(1.03); }
+.bubble:active { transform: scale(.95); }
+.bubble .key {
+  position: absolute; top: 6px; inset-inline-start: 50%; transform: translateX(50%);
+  font-family: var(--font-body); font-size: 11px; font-weight: 700; opacity: .75;
+}
+@media (hover: none) { .bubble .key { display: none; } }
+.board.locked .bubble { cursor: default; }
+.board.locked .bubble:not(.hit):not(.miss):not(.reveal) { opacity: .35; filter: saturate(.4); }
+.bubble.hit { box-shadow: 0 0 0 5px var(--good), var(--shadow); animation: bounce .35s ease; }
+.bubble.miss { box-shadow: 0 0 0 5px var(--bad), var(--shadow); animation: shake .35s ease; }
+.bubble.reveal { box-shadow: 0 0 0 5px var(--good), var(--shadow); }
+@keyframes bounce { 50% { transform: scale(1.12); } }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.next-row { display: flex; justify-content: center; min-height: 46px; }
+
+/* ---------- results ---------- */
+.result-head { text-align: center; display: grid; gap: 6px; }
+.big { font-family: var(--font-display); font-size: clamp(3rem, 14vw, 5rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.summary { display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.mistakes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mistakes li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.mistakes li span:last-child { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.mistakes li i { width: 12px; height: 12px; border-radius: 50%; background: hsl(var(--hue) var(--bubble-s) var(--bubble-l)); }
+.center { justify-content: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="app" dir="rtl">
+
+  <!-- SETUP -->
+  <section id="setup" class="app">
+    <div class="intro">
+      <h1>מי באיזו קבוצה?</h1>
+      <p class="muted">מדביקים רשימה של שמות וקבוצות. בכל סיבוב מופיע שם, ולוחצים על העיגול של הקבוצה שלו.</p>
+    </div>
+    <div class="card">
+      <label class="field" for="list">
+        <span>הרשימה שלך <span id="exampleTag" class="example-tag">· כרגע יש כאן דוגמה, מחקו והדביקו את שלכם</span></span>
+        <textarea id="list" spellcheck="false"></textarea>
+      </label>
+      <p class="hint">שורה לכל אדם: <code>שמעון, 2</code>. אפשר גם להעתיק שתי עמודות ישר מאקסל או מגוגל שיטס. אם הקבוצה היא רק מספר, העיגול יציג "קבוצה 2".</p>
+      <div id="preview" class="preview" aria-live="polite"></div>
+      <p id="err" class="error" hidden></p>
+      <label class="check" for="shuffle"><input type="checkbox" id="shuffle"> ערבבו את מקום העיגולים בכל שאלה (יותר קשה)</label>
+      <div class="row">
+        <button id="start" class="btn primary" type="button">מתחילים</button>
+        <span id="countNote" class="muted"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLAY -->
+  <section id="play" class="app" hidden>
+    <div class="hud">
+      <div class="stats">
+        <span>נכונות<b id="sScore">0</b></span>
+        <span>רצף<b id="sStreak">0</b></span>
+        <span class="muted"><b id="sPos">1</b>/<span id="sTotal">0</span></span>
+      </div>
+      <button id="quit" class="btn" type="button">סיום</button>
+      <div class="bar"><div id="barFill"></div></div>
+    </div>
+    <div class="prompt">
+      <p class="ask">באיזו קבוצה</p>
+      <div id="name" class="name"></div>
+    </div>
+    <div id="board" class="board"></div>
+    <p id="feedback" class="feedback" aria-live="assertive"></p>
+    <div class="next-row"><button id="next" class="btn primary" type="button" hidden>הבא ←</button></div>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="results" class="app" hidden>
+    <div class="card">
+      <div class="result-head">
+        <p class="muted">הסיבוב נגמר</p>
+        <div id="rPct" class="big"></div>
+        <div class="summary">
+          <span><b id="rScore"></b> נכונות מתוך <b id="rTotal"></b></span>
+          <span>הרצף הכי ארוך: <b id="rBest"></b></span>
+        </div>
+      </div>
+      <div id="mistakesBox" class="app" style="gap:10px">
+        <h2>טעיתם ב:</h2>
+        <ul id="mistakes" class="mistakes"></ul>
+      </div>
+      <div class="row center">
+        <button id="retryMistakes" class="btn primary" type="button">תרגול רק של הטעויות</button>
+        <button id="again" class="btn" type="button">סיבוב חדש עם כולם</button>
+        <button id="edit" class="btn" type="button">עריכת הרשימה</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const HUES = [205, 350, 145, 28, 265, 182, 322, 95, 8, 230, 55, 290];
+const SAMPLE = `שם, קבוצה
+שמעון, 2
+רבקה, 1
+דניאל, 3
+נועה, 2
+יוסף, 1
+מיכל, 4
+אורי, 3
+תמר, 4
+איתי, 1
+שירה, 2
+עומר, 3
+הדר, 4`;
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+/* ---------- parsing ---------- */
+function splitLine(line) {
+  if (line.includes('\t')) return line.split('\t');
+  if (line.includes(',')) return line.split(',');
+  if (line.includes(';')) return line.split(';');
+  if (line.includes(':')) return line.split(':');
+  const dash = line.split(/\s[-–]\s/);
+  if (dash.length > 1) return dash;
+  const m = line.match(/^(.*\S)\s+(\S+)$/); // "שמעון כהן 2" → last word is the group
+  return m ? [m[1], m[2]] : [line];
+}
+const NAME_HDR = /^(שם|שמות|שם מלא|שם פרטי|שם התלמיד|שם השחקן|name|names|full name)$/i;
+const GROUP_HDR = /^(קבוצה|קבוצות|שם קבוצה|שם הקבוצה|group|groups|team|צוות|כיתה|שכבה)$/i;
+const isNum = (s) => /^[\d.\s#]+$/.test(s);
+
+function parse(text, override) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let rows = lines.map((l) => splitLine(l).map((c) => c.trim()));
+  let headers = null;
+  if (rows.length && rows[0].some((c) => NAME_HDR.test(c) || GROUP_HDR.test(c))) headers = rows.shift();
+  const nCols = Math.max(0, ...rows.map((r) => r.length), headers ? headers.length : 0);
+  const colVals = (c) => rows.map((r) => r[c] || '').filter(Boolean);
+
+  // Guess columns: names = the column with the most different non-number values;
+  // groups = another column whose values repeat the most (few different values).
+  let nameCol = headers ? headers.findIndex((h) => NAME_HDR.test(h)) : -1;
+  let groupCol = headers ? headers.findIndex((h) => GROUP_HDR.test(h)) : -1;
+  if (nameCol < 0) {
+    let best = -1;
+    for (let c = 0; c < nCols; c++) {
+      if (c === groupCol) continue;
+      const v = colVals(c);
+      if (!v.length || v.filter(isNum).length / v.length >= 0.5) continue;
+      const d = new Set(v).size;
+      if (d > best) { best = d; nameCol = c; }
+    }
+    if (nameCol < 0) nameCol = groupCol === 0 ? 1 : 0;
+  }
+  if (groupCol < 0) {
+    let best = Infinity;
+    for (let c = 0; c < nCols; c++) {
+      if (c === nameCol) continue;
+      const v = colVals(c);
+      if (!v.length) continue;
+      const d = new Set(v).size;
+      const score = d < 2 ? 1e6 + d : d; // a column with one value for everyone is a poor guess
+      if (score <= best) { best = score; groupCol = c; }
+    }
+  }
+
+  const people = [];
+  let skipped = 0;
+  rows.forEach((r) => {
+    const name = r[nameCol], group = r[groupCol];
+    if (!name || !group || nameCol === groupCol) { skipped++; return; }
+    people.push({ name, group });
+  });
+  const groups = [...new Set(people.map((p) => p.group))].sort((a, b) => {
+    const na = /^\d+$/.test(a), nb = /^\d+$/.test(b);
+    if (na && nb) return +a - +b;
+    if (na !== nb) return na ? -1 : 1;
+    return a.localeCompare(b, 'he');
+  });
+  return { people, groups, skipped, nCols, nameCol, groupCol, headers, firstRow: rows[0] || [] };
+}
+const label = (g) => (/^\d+$/.test(g) ? `קבוצה ${g}` : g);
+const shuffle = (arr) => {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+
+/* ---------- state ---------- */
+let data = { people: [], groups: [], skipped: 0 };
+let hueOf = {};
+let game = null;
+
+const listEl = $('#list');
+const saved = store.get('mgq-list');
+listEl.value = saved ?? SAMPLE;
+$('#shuffle').checked = store.get('mgq-shuffle') === '1';
+
+function refreshPreview() {
+  data = parse(listEl.value);
+  hueOf = {};
+  data.groups.forEach((g, i) => (hueOf[g] = HUES[i % HUES.length]));
+  $('#exampleTag').hidden = listEl.value.trim() !== SAMPLE.trim();
+  const pv = $('#preview');
+  pv.replaceChildren(...data.groups.map((g) => {
+    const n = data.people.filter((p) => p.group === g).length;
+    const c = document.createElement('span');
+    c.className = 'chip'; c.style.setProperty('--hue', hueOf[g]);
+    c.innerHTML = '<i></i>';
+    c.append(`${label(g)} · ${n}`);
+    return c;
+  }));
+  $('#countNote').textContent = data.people.length
+    ? `${data.people.length} אנשים, ${data.groups.length} קבוצות` + (data.skipped ? ` · ${data.skipped} שורות בלי קבוצה דולגו` : '')
+    : '';
+  $('#err').hidden = true;
+}
+listEl.addEventListener('input', () => {
+  store.set('mgq-list', listEl.value);
+  refreshPreview();
+});
+$('#shuffle').addEventListener('change', (e) => store.set('mgq-shuffle', e.target.checked ? '1' : '0'));
+refreshPreview();
+
+function show(id) {
+  for (const s of ['setup', 'play', 'results']) $('#' + s).hidden = s !== id;
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------- game ---------- */
+function startRound(people) {
+  game = { queue: shuffle(people), idx: 0, score: 0, streak: 0, best: 0, mistakes: [], locked: false, order: data.groups.slice() };
+  $('#sTotal').textContent = game.queue.length;
+  show('play');
+  ask();
+}
+
+function renderBoard() {
+  if ($('#shuffle').checked || !game.boardBuilt) game.order = $('#shuffle').checked ? shuffle(data.groups) : data.groups.slice();
+  game.boardBuilt = true;
+  const board = $('#board');
+  board.classList.remove('locked');
+  board.replaceChildren(...game.order.map((g, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bubble'; b.dataset.group = g;
+    b.style.setProperty('--hue', hueOf[g]);
+    if (i < 9) { const k = document.createElement('span'); k.className = 'key'; k.textContent = i + 1; b.append(k); }
+    b.append(label(g));
+    b.addEventListener('click', () => answer(g, b));
+    return b;
+  }));
+}
+
+function ask() {
+  const p = game.queue[game.idx];
+  game.locked = false;
+  renderBoard();
+  const nm = $('#name');
+  nm.textContent = p.name;
+  nm.classList.remove('pop'); void nm.offsetWidth; nm.classList.add('pop');
+  $('#feedback').textContent = ''; $('#feedback').className = 'feedback';
+  $('#next').hidden = true;
+  $('#sPos').textContent = game.idx + 1;
+  $('#sScore').textContent = game.score;
+  $('#sStreak').textContent = game.streak;
+  $('#barFill').style.width = (game.idx / game.queue.length) * 100 + '%';
+}
+
+function answer(group, btn) {
+  if (game.locked) return;
+  game.locked = true;
+  $('#board').classList.add('locked');
+  const p = game.queue[game.idx];
+  const fb = $('#feedback');
+  if (group === p.group) {
+    game.score++; game.streak++; game.best = Math.max(game.best, game.streak);
+    btn.classList.add('hit');
+    fb.textContent = game.streak >= 3 ? `נכון! רצף של ${game.streak}` : 'נכון!';
+    fb.className = 'feedback good';
+    $('#sScore').textContent = game.score; $('#sStreak').textContent = game.streak;
+    setTimeout(advance, 650);
+  } else {
+    game.streak = 0;
+    game.mistakes.push(p);
+    btn.classList.add('miss');
+    $(`.bubble[data-group="${CSS.escape(p.group)}"]`)?.classList.add('reveal');
+    fb.textContent = `לא. ${p.name} ב${label(p.group).startsWith('קבוצה') ? '' : 'קבוצה '}${label(p.group)}`;
+    fb.className = 'feedback bad';
+    $('#sStreak').textContent = 0;
+    $('#next').hidden = false;
+    $('#next').focus();
+  }
+}
+
+function advance() {
+  game.idx++;
+  if (game.idx >= game.queue.length) return finish();
+  ask();
+}
+
+function finish() {
+  $('#barFill').style.width = '100%';
+  const total = game.queue.length;
+  $('#rPct').textContent = Math.round((game.score / total) * 100) + '%';
+  $('#rScore').textContent = game.score;
+  $('#rTotal').textContent = total;
+  $('#rBest').textContent = game.best;
+  const uniq = [...new Map(game.mistakes.map((m) => [m.name + '\u0000' + m.group, m])).values()];
+  $('#mistakesBox').hidden = uniq.length === 0;
+  $('#retryMistakes').hidden = uniq.length === 0;
+  $('#mistakes').replaceChildren(...uniq.map((m) => {
+    const li = document.createElement('li');
+    const a = document.createElement('span'); a.textContent = m.name;
+    const b = document.createElement('span'); b.style.setProperty('--hue', hueOf[m.group]);
+    b.innerHTML = '<i></i>'; b.append(label(m.group));
+    li.append(a, b);
+    return li;
+  }));
+  game.lastMistakes = uniq;
+  show('results');
+}
+
+/* ---------- controls ---------- */
+$('#start').addEventListener('click', () => {
+  refreshPreview();
+  const err = $('#err');
+  if (data.people.length === 0) { err.textContent = 'לא מצאתי שמות. כתבו בכל שורה שם, פסיק, ואז קבוצה.'; err.hidden = false; return; }
+  if (data.groups.length < 2) { err.textContent = 'צריך לפחות 2 קבוצות שונות כדי שיהיה על מה ללחוץ.'; err.hidden = false; return; }
+  startRound(data.people);
+});
+$('#next').addEventListener('click', advance);
+$('#quit').addEventListener('click', () => (game.idx > 0 || game.locked ? (game.queue = game.queue.slice(0, game.idx + (game.locked ? 1 : 0)), finish()) : show('setup')));
+$('#again').addEventListener('click', () => startRound(data.people));
+$('#retryMistakes').addEventListener('click', () => startRound(game.lastMistakes));
+$('#edit').addEventListener('click', () => show('setup'));
+
+document.addEventListener('keydown', (e) => {
+  if ($('#play').hidden || e.target.tagName === 'TEXTAREA') return;
+  if (/^[1-9]$/.test(e.key) && !game.locked) {
+    const b = $('#board').children[+e.key - 1];
+    if (b) b.click();
+  } else if ((e.key === 'Enter' || e.key === ' ') && !$('#next').hidden && document.activeElement !== $('#next')) {
+    e.preventDefault(); advance();
+  }
+});
+</script>
+</body>
+</html>
